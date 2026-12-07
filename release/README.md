@@ -68,6 +68,8 @@ Delete the VinciEdit folder, the two VinciEdit shortcuts, `%USERPROFILE%\.editai
 - *"Path too long" (error 0x80010135) while unzipping*: the folder you unzip into is too deep (Windows allows 260
   characters in a path). Unzip to a short place such as `C:\VinciEdit` instead.
 
+- *After an update VinciEdit won't connect*: Resolve is still running the old bridge. Close Resolve completely (if
+  that's not enough, end every `fuscript.exe` in Task Manager or restart Windows), then start VinciEdit_Connections again.
 - *VinciEdit_Connections is not in Resolve's menu*: restart Resolve after running Setup. Resolve's script menu needs
   Python installed for all of Resolve (the Python that Setup used).
 - *"The bridge isn't running"*: start VinciEdit_Connections from Resolve's menu again (start it again after you restart Resolve).
