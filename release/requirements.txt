@@ -1,0 +1,6 @@
+# Python packages VinciEdit's tools need (installed by Setup.cmd into the python-env folder next to the app).
+numpy==2.4.1
+opencv-python-headless==5.1.0.95
+pillow==12.1.0
+imageio-ffmpeg==0.8.1
+faster-whisper==1.2.1
