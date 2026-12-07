@@ -23,6 +23,9 @@ module.exports = function makeAi(file) {
     return /^http:\/\/127\.0\.0\.1:\d+$/.test(t) ? t : BASE[p];
   };
   const key = (p) => { try { return s.keys[p] ? safeStorage.decryptString(Buffer.from(s.keys[p], "base64")) : ""; } catch { return ""; } };
+  // safeStorage's secret lives in each app copy's own settings folder: a key saved by ANOTHER copy of VinciEdit (the
+  // file is shared, ~/.editai/ai.json) can't be decrypted here. Such a key counts as missing, so the user pastes it again.
+  const has = (p) => !!s.keys[p] && !!key(p);
 
   async function list(p, k) {
     const headers = p === "anthropic" ? { "x-api-key": k, "anthropic-version": "2023-06-01" } : { Authorization: "Bearer " + k };
@@ -43,10 +46,10 @@ module.exports = function makeAi(file) {
 
   const status = () => ({
     provider: s.provider, fake: fake(),
-    configured: fake() || (!!s.provider && !!s.keys[s.provider] && !!resolved(s.provider)),
+    configured: fake() || (!!s.provider && has(s.provider) && !!resolved(s.provider)),
     canEncrypt: safeStorage.isEncryptionAvailable(),
     providers: Object.fromEntries(PROVIDERS.map((p) => [p, {
-      hasKey: !!s.keys[p], hint: s.hints[p] || "", model: s.model[p] || "auto", resolved: resolved(p), newest: newest(p),
+      hasKey: has(p), unreadable: !!s.keys[p] && !has(p), hint: has(p) ? s.hints[p] || "" : "", model: s.model[p] || "auto", resolved: resolved(p), newest: newest(p),
       models: s.models[p]?.list || [], checked: s.models[p]?.at || null }])),
   });
 
@@ -73,18 +76,18 @@ module.exports = function makeAi(file) {
       s.hints[p] = "…" + k.slice(-4);
       s.models[p] = { at: Date.now(), list: models };
       s.model[p] = s.model[p] || "auto";
-      if (!s.provider || !s.keys[s.provider]) s.provider = p;
+      if (!s.provider || !has(s.provider)) s.provider = p;
       save();
       return status();
     },
     remove_key: async ({ provider: p }) => {
       delete s.keys[p]; delete s.hints[p]; delete s.models[p];
-      if (s.provider === p) s.provider = PROVIDERS.find((o) => s.keys[o]) || null;
+      if (s.provider === p) s.provider = PROVIDERS.find((o) => has(o)) || null;
       save();
       return status();
     },
     set_provider: async ({ provider: p }) => {
-      if (!s.keys[p]) throw new Error("Add a key for it first.");
+      if (!has(p)) throw new Error("Add a key for it first.");
       s.provider = p; save();
       return status();
     },
@@ -103,7 +106,7 @@ module.exports = function makeAi(file) {
       try { return { ok: true, result: await cmds[cmd](args || {}) }; } catch (e) { return { ok: false, error: e.message }; }
     },
     // at start: look for new models of the provider in use (so "Newest" really is the newest); quiet on failure
-    startup: () => { if (s.provider && s.keys[s.provider]) refresh(s.provider).catch(() => {}); },
+    startup: () => { if (s.provider && has(s.provider)) refresh(s.provider).catch(() => {}); },
     // what ONE run of a tool that asks the AI gets on its stdin (never an environment: see tools/llm.py)
     config: () => {
       if (fake()) return {};

@@ -6,7 +6,7 @@ import { Btn } from "./ui";
 // (electron/ai.cjs keeps it encrypted); this page only sees "a key ending in …abcd".
 export type Provider = "anthropic" | "openai";
 type Model = { id: string; name: string; created: number };
-type One = { hasKey: boolean; hint: string; model: string; resolved: string | null; newest: string | null; models: Model[]; checked: number | null };
+type One = { hasKey: boolean; unreadable?: boolean; hint: string; model: string; resolved: string | null; newest: string | null; models: Model[]; checked: number | null };
 export type AiStatus = { provider: Provider | null; configured: boolean; fake: boolean; canEncrypt: boolean; providers: Record<Provider, One> };
 
 const INFO: Record<Provider, { name: string; maker: string; sub: string; prefix: string }> = {
@@ -62,7 +62,7 @@ export default function ApiSettings({ status, onChange, setup }: { status: AiSta
           return (
             <button key={p} className={`wf-opt api-prov api-${p} ${view === p ? "on" : ""}`} onClick={() => setView(p)}>
               <span>{INFO[p].maker} · {INFO[p].name}
-                <small>{o.hasKey ? `Key saved (${o.hint})` : "No key yet"}</small></span>
+                <small>{o.hasKey ? `Key saved (${o.hint})` : o.unreadable ? "Saved key can't be read by this copy: paste it again" : "No key yet"}</small></span>
               {inUse && <i className="api-badge">In use</i>}
             </button>);
         })}
