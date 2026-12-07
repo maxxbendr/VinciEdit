@@ -65,6 +65,28 @@ def find_item(tl, uid):
     raise OpError(f"clip {uid} not found")
 
 
+def media_fps(mpi):
+    try:
+        f = float(mpi.GetClipProperty("FPS"))
+        return f if f > 0 else None
+    except Exception:
+        return None
+
+
+def src_ratio(tl, mpi):
+    """Source frames per timeline frame. Footage at 29.97 fps on a 24 fps timeline plays at real speed, so one timeline
+    frame = 1.249 source frames. GetSourceStartFrame and AppendToTimeline's startFrame/endFrame count SOURCE frames;
+    GetStart/GetDuration count TIMELINE frames (verified live 2026-12-08: 10379 source frames = 8312 timeline frames)."""
+    try:
+        t = float(tl.GetSetting("timelineFrameRate"))
+    except Exception:
+        return 1.0
+    m = media_fps(mpi)
+    if not m or not t > 0 or abs(m - t) < 0.001:
+        return 1.0
+    return m / t
+
+
 def check_unlocked(tl, kind, idx):
     if tl.GetIsTrackLocked(kind, idx):
         raise OpError(f"{kind}{idx} is locked; refusing to edit it")
@@ -266,6 +288,8 @@ def replace_clip(uid, plan_fn, what, audio_mode):
     members = [("video", idx, it)] + [("audio", i, a) for i, a in audio]
     # capture everything before removing anything
     src = [(k, i, m.GetMediaPoolItem(), m.GetSourceStartFrame()) for k, i, m in members]
+    r = src_ratio(tl, it.GetMediaPoolItem())                  # other frame rate than the timeline: Resolve may round by 1
+    tol = 0 if r == 1.0 else 1
     props = read_props(it)
     own = {m.GetUniqueId() for _, _, m in members}
     for k, i, _ in members:                                   # destination must be free on every track used
@@ -273,7 +297,7 @@ def replace_clip(uid, plan_fn, what, audio_mode):
             if (k2, i2) != (k, i) or other.GetUniqueId() in own:
                 continue
             for _o, length, rec in segments:
-                if rec < other.GetEnd() and rec + length > other.GetStart():
+                if rec < other.GetEnd() and rec + length + tol > other.GetStart():
                     raise OpError(f"{what} would overlap another clip on {k}{i}")
     if any(rec < tl.GetStartFrame() for _o, _l, rec in segments):
         raise OpError(f"{what} would go before the start of the timeline")
@@ -287,15 +311,15 @@ def replace_clip(uid, plan_fn, what, audio_mode):
     for offset, length, rec in segments:
         new_items = []
         for k, i, mpi, s0 in src:
-            s = s0 + offset
+            s = s0 + round(offset * r)                                   # source frames (see src_ratio)
             res = p.GetMediaPool().AppendToTimeline([{                  # endFrame is exclusive (verified, video)
-                "mediaPoolItem": mpi, "startFrame": s, "endFrame": s + length, "recordFrame": rec,
+                "mediaPoolItem": mpi, "startFrame": s, "endFrame": s0 + round((offset + length) * r), "recordFrame": rec,
                 "trackIndex": i, "mediaType": 1 if k == "video" else 2}])
             if not res:
                 raise OpError(f"{what.upper()} FAILED AFTER REMOVE: {k}{i} is missing; restore the checkpoint")
             new = res[0]
             got = (new.GetStart(), new.GetDuration(), new.GetSourceStartFrame())
-            if got != (rec, length, s):
+            if got[0] != rec or abs(got[1] - length) > tol or abs(got[2] - s) > tol:
                 raise OpError(f"verify failed on {k}{i} after {what}: got (start, dur, source)={got}, "
                               f"wanted {(rec, length, s)}; restore the checkpoint")
             new_items.append(new)
@@ -303,7 +327,7 @@ def replace_clip(uid, plan_fn, what, audio_mode):
         if len(new_items) > 1:
             if not tl.SetClipsLinked(new_items, True) or len(new_items[0].GetLinkedItems() or []) < len(new_items) - 1:
                 raise OpError(f"{what}: could not relink video and audio; restore the checkpoint")
-        parts.append({"id": new_items[0].GetUniqueId(), "start": rec, "duration": length})
+        parts.append({"id": new_items[0].GetUniqueId(), "start": rec, "duration": new_items[0].GetDuration()})
     return parts, len(audio)
 
 
@@ -447,6 +471,8 @@ def clipinfo(q):
     if mpi:
         info["path"] = mpi.GetClipProperty("File Path")
         info["fps"] = mpi.GetClipProperty("FPS")
+        m = media_fps(mpi)                                    # source position in SECONDS: src_start counts the
+        info["src_start_s"] = it.GetSourceStartFrame() / (m or float(tl.GetSetting("timelineFrameRate") or 24))  # media's frames
     return info
 
 
@@ -493,20 +519,22 @@ def op_build_tight(a):
         raise OpError("the active timeline changed since the plan")
     before = snapshot(src)
     pieces = []                                           # resolve everything BEFORE creating anything
-    for uid, offset, length in a["segments"]:
+    for uid, offset, length in a["segments"]:             # offset/length in TIMELINE frames
         kind, _, it = find_item(src, uid)
         mpi = it.GetMediaPoolItem()
         if kind != "video" or not mpi or offset < 0 or length < 1 or offset + length > it.GetDuration():
             raise OpError("invalid segment")
-        pieces.append((mpi, it.GetSourceStartFrame() + int(offset), int(length)))
+        r, s0 = src_ratio(src, mpi), it.GetSourceStartFrame()
+        # (media, source start, source end (exclusive), timeline length, ratio)
+        pieces.append((mpi, s0 + round(offset * r), s0 + round((offset + length) * r), int(length), r))
     if not pieces:
         raise OpError("nothing to build")
     lead = a.get("lead", 0)                               # the first piece starts this many frames before its sound
     if not isinstance(lead, int) or not 0 <= lead <= 10:
         raise OpError("invalid lead")
-    mpi, s, n = pieces[0]
-    back = min(lead, max(0, s))                           # from the media just before it, never before the file starts
-    pieces[0] = (mpi, s - back, n + back)
+    mpi, s, e, n, r = pieces[0]
+    back = min(round(lead * r), max(0, s))                # from the media just before it, never before the file starts
+    pieces[0] = (mpi, s - back, e, n + round(back / r), r)
     names = timelines_by_name(p)
     new_name = unique_name(names, f"{name} {'picked' if a.get('suffix') == 'picked' else 'tight'}")
     new = src.DuplicateTimeline(new_name)
@@ -521,24 +549,36 @@ def op_build_tight(a):
         if not new.DeleteClips(items, False) or list(iter_items(new)):
             raise OpError("could not empty the new timeline")
         new.DeleteMarkersByColor("All")
-        at = new.GetStartFrame()
-        for mpi, s, length in pieces:
-            res = p.GetMediaPool().AppendToTimeline([{"mediaPoolItem": mpi, "startFrame": s, "endFrame": s + length,
+        at, want = new.GetStartFrame(), []
+        for mpi, s, e, length, r in pieces:
+            res = p.GetMediaPool().AppendToTimeline([{"mediaPoolItem": mpi, "startFrame": s, "endFrame": e,
                                                       "recordFrame": at, "trackIndex": 1}])
             if not res:
                 raise OpError("Resolve refused to add a piece")
-            at += length
+            placed = next((x for x in new.GetItemListInTrack("video", 1) or [] if x.GetStart() == at), None)
+            if placed is None:
+                raise OpError("a piece did not land where it was placed")
+            d = placed.GetDuration()                      # other frame rate: Resolve rounds the length its own way
+            want.append((at, length, s, 0 if r == 1.0 else 1))
+            at += d                                       # next piece right after it, no gap or overlap
         got = {k: [(it.GetStart(), it.GetDuration(), it.GetSourceStartFrame())
                    for it in new.GetItemListInTrack(k, 1) or []] for k in ("video", "audio")}
-        want, at = [], new.GetStartFrame()
-        for _, s, length in pieces:
-            want.append((at, length, s))
-            at += length
+
+        def ok(g, w, prev_end):
+            (gs, gd, gsrc), (ws, wd, wsrc, tol) = g, w
+            return gs == ws == prev_end and abs(gd - wd) <= tol and abs(gsrc - wsrc) <= tol
         for k in ("video", "audio"):
-            if got[k] != want:
-                bad = next((i for i, (g, w) in enumerate(zip(got[k], want)) if g != w), None)
+            bad, end = None if len(got[k]) == len(want) else min(len(got[k]), len(want)), new.GetStartFrame()
+            for i, (g, w) in enumerate(zip(got[k], want)):
+                if not ok(g, w, end):
+                    bad = i
+                    break
+                end = g[0] + g[1]
+            if bad is None and k == "audio" and [g[:2] for g in got["audio"]] != [g[:2] for g in got["video"]]:
+                bad = next((i for i, (x, y) in enumerate(zip(got["audio"], got["video"])) if x[:2] != y[:2]), 0)
+            if bad is not None:
                 raise OpError(f"verify failed on {k}: {len(got[k])} of {len(want)} pieces; first mismatch "
-                              f"{None if bad is None else (got[k][bad], want[bad])}")
+                              f"{(got[k][bad] if bad < len(got[k]) else None, want[bad][:3] if bad < len(want) else None)}")
     except Exception as e:
         p.SetCurrentTimeline(src)
         raise OpError(f"{e}. Your original is unchanged; '{new_name}' is incomplete and can be deleted.")
@@ -966,7 +1006,7 @@ def op_grade_begin(a):
             mpi = it.GetMediaPoolItem() if kind == "video" else None
             f = mpi.GetClipProperty("File Path") if mpi else None
             if f:
-                pieces.append((it.GetDuration(), f, mpi, it.GetSourceStartFrame()))
+                pieces.append((it.GetDuration(), f, mpi, it.GetSourceStartFrame(), src_ratio(src, mpi)))
         pieces = [x for x in sorted(pieces, key=lambda x: -x[0]) if not (x[1] in seen or seen.add(x[1]))][:12]
         if not pieces:
             raise OpError("there is no video on this timeline to grade")
@@ -983,11 +1023,12 @@ def op_grade_begin(a):
                 raise OpError("could not empty the new timeline")
             new.DeleteMarkersByColor("All")
             at = new.GetStartFrame()
-            for length, _, mpi, start in pieces:
-                if not p.GetMediaPool().AppendToTimeline([{"mediaPoolItem": mpi, "startFrame": start, "endFrame": start + length,
+            for length, _, mpi, start, ratio in pieces:
+                if not p.GetMediaPool().AppendToTimeline([{"mediaPoolItem": mpi, "startFrame": start,
+                                                           "endFrame": start + round(length * ratio),
                                                            "recordFrame": at, "trackIndex": 1, "mediaType": 1}]):
                     raise OpError("Resolve refused to add the clip")
-                at += length
+                at += length + (0 if ratio == 1.0 else 1)  # other frame rate: Resolve may round the length up
         except Exception as e:
             _leave_grade(p, name)
             raise OpError(f"{e}. Your timeline is unchanged.")

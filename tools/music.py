@@ -98,7 +98,7 @@ def footage_look(paths_at):
 
 
 def from_timeline():
-    import broll, vinciedit_cli as cli
+    import broll, find_pauses as fp, vinciedit_cli as cli
     tl = broll.timeline()
     fps = float(tl["fps"])
     dur = (tl["end"] - tl["start"]) / fps
@@ -117,7 +117,7 @@ def from_timeline():
                 continue
             shots.append(c["duration"] / fps)
             if os.path.isfile(p):
-                look_at.append((p, (float(info.get("src_start") or 0) + c["duration"] / 2) / fps))
+                look_at.append((p, fp.src_s(info, fps) + c["duration"] / 2 / fps))
     return {"timeline": tl["name"], "duration": dur, "shots": len(shots),
             "avg_shot_s": round(statistics.mean(shots), 2) if shots else None, "look": footage_look(look_at)}, words
 

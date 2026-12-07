@@ -23,6 +23,18 @@ WORD_PAD_S = 0.05
 TAIL_DB = 18.0           # a word keeps going while it is within this much of the loudest speech
 LANGUAGE = "en"           # forced: auto-detect guessed Danish/Norwegian on short clips
 _model = None
+def src_s(info, fps):
+    """Where a clip starts in its media file, in seconds. src_start counts the MEDIA's frames (29.97 fps footage on a
+    24 fps timeline), so dividing by the timeline's fps is wrong; older bridges don't send src_start_s."""
+    if info.get("src_start_s") is not None:
+        return float(info["src_start_s"])
+    try:
+        m = float(info.get("fps") or 0)
+    except (TypeError, ValueError):
+        m = 0
+    return float(info.get("src_start") or 0) / (m if m > 0 else fps)
+
+
 LAST = {}                 # audio + sentence text of the last transcription (for WhisperX alignment)
 MIN_PAUSE_S = 0.4
 DROP_DB = 25.0          # this far below the track's loud parts counts as a pause
@@ -147,11 +159,11 @@ def find(use_speech=True):
             db[at:at + length] = 0.0                       # unknown sound: never call it a pause
             spoken[at:at + length] = True
             continue
-        seg = levels(info["path"], info["src_start"] / fps, c["duration"] / fps)[: max(0, len(db) - at)]
+        seg = levels(info["path"], src_s(info, fps), c["duration"] / fps)[: max(0, len(db) - at)]
         db[at:at + len(seg)] = seg
         if used_speech:
             try:
-                words = [(a, b) for a, b, _ in spoken_words(info["path"], info["src_start"] / fps, c["duration"] / fps, share)]
+                words = [(a, b) for a, b, _ in spoken_words(info["path"], src_s(info, fps), c["duration"] / fps, share)]
                 n_words += len(words)
                 m = speech_mask(words, len(seg), 0.0)
                 m = finish_words(m, seg)

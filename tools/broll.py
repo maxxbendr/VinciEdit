@@ -104,8 +104,8 @@ def words_in(tl, secs):
         info = cli.get(f"/clipinfo?id={au['id']}")
         if not info.get("path"):
             continue
-        src = info["src_start"] + (a - (au["start"] - t0))
-        for w0, w1, w in fp.spoken_words(info["path"], src / fps, (b - a) / fps):
+        src = fp.src_s(info, fps) + (a - (au["start"] - t0)) / fps
+        for w0, w1, w in fp.spoken_words(info["path"], src, (b - a) / fps):
             if w:
                 out.append((round(a / fps + w0, 2), round(a / fps + w1, 2), w))
     st.end()

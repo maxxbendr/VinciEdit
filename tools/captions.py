@@ -207,12 +207,12 @@ def plan(max_chars=MAX_CHARS, text=None):
         if not info.get("path"):
             raise SystemExit("a clip has no source media to listen to")
         at = (c["start"] - start) / fps
-        got = [w for w in fp.spoken_words(info["path"], info["src_start"] / fps, c["duration"] / fps) if w[2]]
+        got = [w for w in fp.spoken_words(info["path"], fp.src_s(info, fps), c["duration"] / fps) if w[2]]
         wx = wx_align(fp.LAST)
         if wx is not None:
             aligned += 1
             got = wx
-        db = audio_db(info["path"], info["src_start"] / fps, c["duration"] / fps)
+        db = audio_db(info["path"], fp.src_s(info, fps), c["duration"] / fps)
         prev_end = 0.0
         for a, b, t in got:
             a2 = onset(db, a, prev_end)
@@ -585,7 +585,7 @@ def frame(a=None):
             p = info.get("path")
             if not p or not os.path.isfile(p) or os.path.normcase(os.path.realpath(p)).startswith(made + os.sep):
                 continue
-            at = (float(info.get("src_start") or 0) + float(info.get("duration") or c.get("duration") or 0) / 2) / fps
+            at = fp.src_s(info, fps) + float(info.get("duration") or c.get("duration") or 0) / 2 / fps
             exe, hide = imageio_ffmpeg.get_ffmpeg_exe(), getattr(subprocess, "CREATE_NO_WINDOW", 0)
             fit = "scale=w='if(gt(iw,ih),min(960,iw),-2)':h='if(gt(iw,ih),-2,min(960,ih))'"
             png = subprocess.run([exe, "-v", "error", "-ss", f"{at:.3f}", "-i", p, "-frames:v", "1", "-vf", fit, "-f", "image2pipe",
