@@ -54,9 +54,11 @@ def copy(rel):
 
 
 def main():
-    if os.path.isdir(OUT):
-        shutil.rmtree(OUT)
-    os.makedirs(OUT)
+    os.makedirs(OUT, exist_ok=True)
+    for name in os.listdir(OUT):                                  # start clean, but keep the git link to GitHub (.git)
+        if name != ".git":
+            p = os.path.join(OUT, name)
+            shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
     for rel in ("vinciedit/package.json", "vinciedit/package-lock.json", "vinciedit/index.html", "vinciedit/tsconfig.json",
                 "vinciedit/tsconfig.node.json", "vinciedit/vite.config.ts"):
         copy(rel)
@@ -74,7 +76,7 @@ def main():
     for name, text in (("LICENSE", LICENSE), (".gitignore", GITIGNORE)):
         open(os.path.join(OUT, name), "w", encoding="utf-8", newline="\n").write(text)
     check()
-    n = sum(len(fs) for _, _, fs in os.walk(OUT))
+    n = sum(len(fs) for b, _, fs in os.walk(OUT) if ".git" not in b.split(os.sep))
     big = max(os.path.getsize(os.path.join(b, f)) for b, _, fs in os.walk(OUT) for f in fs)
     print(f"{OUT}: {n} files, largest {big / 1e6:.1f} MB")
 
@@ -89,6 +91,8 @@ def check():
     secrets += [w for w in os.environ.get("VINCI_PRIVATE_WORDS", "").split(";") if w]
     key = re.compile(r"sk-(ant-)?[A-Za-z0-9_-]{20,}")
     for base, _, files in os.walk(OUT):
+        if ".git" in base.split(os.sep):
+            continue
         for f in files:
             p = os.path.join(base, f)
             text = open(p, encoding="utf-8", errors="replace").read()
