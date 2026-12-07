@@ -17,7 +17,7 @@ suggestions, and a chat that edits the timeline that's open in Resolve. Everythi
 Newest version: https://github.com/maxxbendr/VinciEdit/releases/latest/download/VinciEdit-win64.zip
 
 1. Unzip `VinciEdit-win64.zip` somewhere permanent, for example `C:\VinciEdit` or your Documents folder.
-   (Don't run it from inside the zip.)
+   (Don't run it from inside the zip. Keep the path short: a deep folder fails with "Path too long".)
 2. Double-click **Setup.cmd**. It:
    - finds Python (or offers to install Python 3.12),
    - installs the Python packages into the `python-env` folder next to the app,
@@ -64,6 +64,9 @@ Delete the VinciEdit folder, the two VinciEdit shortcuts, `%USERPROFILE%\.editai
 `%APPDATA%\Blackmagic Design\DaVinci Resolve\Support\Fusion\Scripts\Utility\VinciEdit_Connections.py`.
 
 ## Troubleshooting
+
+- *"Path too long" (error 0x80010135) while unzipping*: the folder you unzip into is too deep (Windows allows 260
+  characters in a path). Unzip to a short place such as `C:\VinciEdit` instead.
 
 - *VinciEdit_Connections is not in Resolve's menu*: restart Resolve after running Setup. Resolve's script menu needs
   Python installed for all of Resolve (the Python that Setup used).

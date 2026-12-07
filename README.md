@@ -17,7 +17,8 @@ Everything runs on your PC. The AI parts use **your own OpenAI or Anthropic API 
 **[⬇ Download the latest version (VinciEdit-win64.zip)](https://github.com/maxxbendr/VinciEdit/releases/latest/download/VinciEdit-win64.zip)**
 — this link always gets the newest release. What changed in each version: [Releases](https://github.com/maxxbendr/VinciEdit/releases).
 
-1. Unzip it somewhere permanent (for example `C:\VinciEdit`) and double-click **Setup.cmd**.
+1. Unzip it somewhere permanent with a **short path** (for example `C:\VinciEdit`) and double-click **Setup.cmd**.
+   A deep folder makes Windows stop unzipping with "Path too long" (0x80010135).
 2. Open VinciEdit from the Start menu and paste your API key.
 3. In Resolve, start **Workspace > Scripts > Utility > VinciEdit_Connections**.
 
