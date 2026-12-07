@@ -14,6 +14,8 @@ suggestions, and a chat that edits the timeline that's open in Resolve. Everythi
 
 ## Install
 
+Newest version: https://github.com/maxxbendr/VinciEdit/releases/latest/download/VinciEdit-win64.zip
+
 1. Unzip `VinciEdit-win64.zip` somewhere permanent, for example `C:\VinciEdit` or your Documents folder.
    (Don't run it from inside the zip.)
 2. Double-click **Setup.cmd**. It:
@@ -24,6 +26,14 @@ suggestions, and a chat that edits the timeline that's open in Resolve. Everythi
    If Windows shows "Windows protected your PC", click *More info* > *Run anyway* (the app is not code-signed).
 3. Open **VinciEdit** from the Start menu. The first start asks for your API key. It is stored encrypted for your
    Windows user (`%USERPROFILE%\.editai\ai.json`) and is only sent to the provider you chose.
+
+## Update to a new version
+
+1. Download the newest zip (link above) and unzip it **over** your existing VinciEdit folder (replace the files).
+   Your settings, styles (the `data` folder) and API key are kept.
+2. Close VinciEdit and DaVinci Resolve, then double-click **Setup.cmd** again. It installs the new bridge.
+3. Open Resolve and start **VinciEdit_Connections** again. If VinciEdit still behaves like the old version, end every
+   `fuscript.exe` in Task Manager (or restart Windows) and start it once more: Resolve can keep an old copy running.
 
 ## Every time you edit
 

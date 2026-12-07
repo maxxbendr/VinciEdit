@@ -14,10 +14,20 @@ Everything runs on your PC. The AI parts use **your own OpenAI or Anthropic API 
 
 ## Download and install
 
-1. Download **VinciEdit-win64.zip** from the [Releases](../../releases) page.
-2. Unzip it somewhere permanent and double-click **Setup.cmd**.
-3. Open VinciEdit from the Start menu, paste your API key, then in Resolve start
-   **Workspace > Scripts > Utility > VinciEdit_Connections**.
+**[⬇ Download the latest version (VinciEdit-win64.zip)](https://github.com/maxxbendr/VinciEdit/releases/latest/download/VinciEdit-win64.zip)**
+— this link always gets the newest release. What changed in each version: [Releases](https://github.com/maxxbendr/VinciEdit/releases).
+
+1. Unzip it somewhere permanent (for example `C:\VinciEdit`) and double-click **Setup.cmd**.
+2. Open VinciEdit from the Start menu and paste your API key.
+3. In Resolve, start **Workspace > Scripts > Utility > VinciEdit_Connections**.
+
+### Updating from an older version
+
+1. Download the latest zip (link above) and unzip it **over** your existing VinciEdit folder (replace the files).
+   Your settings, styles and API key are kept.
+2. Close VinciEdit and DaVinci Resolve, then double-click **Setup.cmd** again (it installs the new bridge).
+3. Open Resolve and start **VinciEdit_Connections** again. If the app still behaves like the old version, end every
+   `fuscript.exe` in Task Manager (or restart Windows) and start it once more: Resolve can keep an old copy running.
 
 The full guide (requirements, troubleshooting, uninstall) is in [release/README.md](release/README.md), which also ships
 inside the zip.
