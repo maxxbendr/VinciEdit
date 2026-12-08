@@ -99,6 +99,6 @@ foreach ($dir in [Environment]::GetFolderPath("Programs"), [Environment]::GetFol
 
 Write-Host ""
 Write-Host "Done." -ForegroundColor Green
-Write-Host " - Open VinciEdit from the Start menu or the Desktop. The first start asks for your own OpenAI or Anthropic API key."
+Write-Host " - Open VinciEdit from the Start menu or the Desktop. The first start asks for your own OpenAI, Anthropic or Google Gemini API key."
 Write-Host " - In DaVinci Resolve: Workspace > Scripts > Utility > VinciEdit_Connections (start it each time you open Resolve)."
 Write-Host " - If you move this folder, run Setup.cmd again."

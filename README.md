@@ -10,7 +10,7 @@ Resolve (the free version works):
 - **Music**: suggests songs from your own music folder, current charts, or free-to-use music for the mood of your video.
 - **Chat**: ask questions or describe an edit in plain words.
 
-Everything runs on your PC. The AI parts use **your own OpenAI or Anthropic API key**; your footage is never uploaded.
+Everything runs on your PC. The AI parts use **your own OpenAI, Anthropic or Google Gemini API key**; your footage is never uploaded.
 
 ## Download and install
 

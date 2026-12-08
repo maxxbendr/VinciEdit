@@ -2,14 +2,15 @@
 
 AI editing for DaVinci Resolve on Windows: cut out pauses, make captions, color grading, b-roll pictures, music
 suggestions, and a chat that edits the timeline that's open in Resolve. Everything runs on your PC. The AI uses
-**your own** OpenAI or Anthropic API key.
+**your own** OpenAI, Anthropic or Google Gemini API key.
 
 ## What you need
 
 - Windows 10 or 11 (64-bit)
 - DaVinci Resolve 20 (the free version works)
 - Python 3.12 (Setup can install it for you with winget; 3.11 and 3.13 also work)
-- An API key from OpenAI (https://platform.openai.com/api-keys) or Anthropic (https://console.anthropic.com/settings/keys)
+- An API key from OpenAI (https://platform.openai.com/api-keys), Anthropic (https://console.anthropic.com/settings/keys)
+  or Google Gemini (https://aistudio.google.com/apikey)
 - About 1.5 GB of free space (the app, Python packages, and the speech model that is downloaded the first time you use it)
 
 ## Install

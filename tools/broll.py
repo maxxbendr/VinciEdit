@@ -134,7 +134,7 @@ def fps_arg(fps):
     return str(int(round(fps)))
 
 
-# ---------------- the AI (tools/llm.py: the user's own OpenAI or Anthropic API key) ----------------
+# ---------------- the AI (tools/llm.py: the user's own OpenAI, Anthropic or Gemini API key) ----------------
 def ask(message):
     import llm
     return llm.ask(SYSTEM, message, SCHEMA, timeout=400)

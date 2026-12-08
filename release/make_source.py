@@ -89,7 +89,7 @@ def check():
     if os.path.exists(tok):
         secrets.append(open(tok, encoding="utf-8").read().strip())
     secrets += [w for w in os.environ.get("VINCI_PRIVATE_WORDS", "").split(";") if w]
-    key = re.compile(r"sk-(ant-)?[A-Za-z0-9_-]{20,}")
+    key = re.compile(r"sk-(ant-)?[A-Za-z0-9_-]{20,}|AIza[A-Za-z0-9_-]{30,}")
     for base, _, files in os.walk(OUT):
         if ".git" in base.split(os.sep):
             continue

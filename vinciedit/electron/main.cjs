@@ -18,12 +18,12 @@ if (!TEST) {
 }
 for (const k of ["VINCI_AI_PROVIDER", "VINCI_AI_MODEL", "VINCI_AI_KEY", "VINCI_AI_STDIN"]) delete process.env[k];   // only ever set per run, below
 // Anything that looks like an API key is masked before a message reaches the page.
-const redact = (t) => String(t).replace(/(sk-[A-Za-z0-9_-]{3})[A-Za-z0-9_-]{6,}/g, "$1…");
+const redact = (t) => String(t).replace(/(sk-[A-Za-z0-9_-]{3})[A-Za-z0-9_-]{6,}/g, "$1…").replace(/AIza[A-Za-z0-9_-]{10,}/g, "AIza…");
 
 // Project root (contains tools/ and data/). In the released zip the app is <root>/app/VinciEdit.exe.
 const ROOT = app.isPackaged ? path.join(path.dirname(process.execPath), "..") : path.join(__dirname, "..", "..");
 const UI_FILE = path.join(ROOT, "data", "ui.json");      // remembers the window's zoom, size and place
-// The AI: the user's own OpenAI or Anthropic key (electron/ai.cjs), encrypted, in ~/.editai/ai.json (not the project).
+// The AI: the user's own OpenAI, Anthropic or Gemini key (electron/ai.cjs), encrypted, in ~/.editai/ai.json (not the project).
 // Not in AppData: Windows redirects AppData folders for apps started from some launchers, so a Start-menu shortcut
 // would not find a key saved from elsewhere. A key file in the old place (<userData>/ai.json) is moved here once.
 const AI_FILE = process.env.EDITAI_AI_FILE || path.join(require("os").homedir(), ".editai", "ai.json");

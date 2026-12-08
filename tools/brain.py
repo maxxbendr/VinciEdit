@@ -3,7 +3,7 @@
   python -I tools/brain.py api ask    '{"prompt":"...","styles":["ticked"],"history":[{"who":"user|ai","text":"..."}]}'
   python -I tools/brain.py api run    '{"actions":[...],"fingerprint":"...","audio_ok":true}'   (a button the user clicked)
 
-Safety: the AI (the user's OpenAI or Anthropic API key, tools/llm.py) runs with NO tools and only returns a plan (JSON). This file checks the plan against ACTIONS and runs it
+Safety: the AI (the user's OpenAI, Anthropic or Gemini API key, tools/llm.py) runs with NO tools and only returns a plan (JSON). This file checks the plan against ACTIONS and runs it
 through the bridge, under one checkpoint. Nothing here can touch files, code or the internet because of a prompt.
 Two decisions are never the model's: resetting a clip's volume, and which caption style to use.
 What leaves this PC: the prompt, recent chat, and timeline/clip/style names and timings. Never footage or audio.
@@ -126,7 +126,7 @@ def progress(msg):
     print("PROGRESS " + msg, file=sys.stderr, flush=True)
 
 
-# ---------------- the AI (the user's own OpenAI or Anthropic API key, see tools/llm.py) ----------------
+# ---------------- the AI (the user's own OpenAI, Anthropic or Gemini API key, see tools/llm.py) ----------------
 def ask_ai(message):
     """The plan for a prompt, or None when no API key is set up yet."""
     import llm

@@ -1,4 +1,4 @@
-// The user's AI provider: OpenAI or Anthropic with their OWN API key (the API page, bottom left).
+// The user's AI provider: OpenAI, Anthropic or Google Gemini with their OWN API key (the API page, bottom left).
 // Keys are encrypted with Electron safeStorage (Windows DPAPI: only this Windows user can read them) and never go back
 // to the page: the page only sees "a key is saved, ending in …abcd". Main checks a key by listing the provider's models,
 // keeps that list (newest first) and hands the key ONLY to the Python tools that ask the AI, in that one run's environment
@@ -7,11 +7,23 @@ const { safeStorage } = require("electron");
 const fs = require("fs");
 const path = require("path");
 
-const PROVIDERS = ["anthropic", "openai"];
-const BASE = { anthropic: "https://api.anthropic.com", openai: "https://api.openai.com" };
-const KEYS_PAGE = { anthropic: "https://console.anthropic.com/settings/keys", openai: "https://platform.openai.com/api-keys" };
+const PROVIDERS = ["anthropic", "openai", "gemini"];
+const BASE = { anthropic: "https://api.anthropic.com", openai: "https://api.openai.com", gemini: "https://generativelanguage.googleapis.com" };
+const KEYS_PAGE = { anthropic: "https://console.anthropic.com/settings/keys", openai: "https://platform.openai.com/api-keys",
+  gemini: "https://aistudio.google.com/apikey" };
+const MAKER = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Google" };
 const SMALL = /mini|nano|haiku|lite|small/i;                         // "newest" skips the small, cheap variants
 const NOT_CHAT = /audio|realtime|tts|transcribe|whisper|image|dall-e|embedding|moderation|search|instruct|babbage|davinci|codex|computer-use|deep-research/i;
+// Gemini models that can't answer a normal text + picture request (pictures/video/speech makers, embeddings, live audio...)
+const GEMINI_NOT_CHAT = /embedding|aqa|imagen|veo|lyria|tts|audio|live|image|robotics|computer-use|learnlm|nano-banana|deep-research/i;
+// Gemini's model list has no dates: newest = highest version number, then Pro before Flash before Flash-Lite, stable before
+// preview/experimental, the plain name before dated copies.
+const geminiRank = (id) => {
+  const v = /^gemini-(\d+)(?:\.(\d+))?/.exec(id) || [];     // 3.10 is newer than 3.9: compare the numbers, not as decimals
+  const tier = /lite/.test(id) ? 0 : /pro/.test(id) ? 2 : /flash/.test(id) ? 1 : 0;
+  return [+(v[1] || 0), +(v[2] || 0), tier, /preview|exp/.test(id) ? 0 : 1, -id.length];
+};
+const byRank = (a, b) => { const x = geminiRank(a.id), y = geminiRank(b.id); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return y[i] - x[i]; return a.id.localeCompare(b.id); };
 
 module.exports = function makeAi(file) {
   let s = { provider: null, keys: {}, hints: {}, model: {}, models: {} };
@@ -27,14 +39,37 @@ module.exports = function makeAi(file) {
   // file is shared, ~/.editai/ai.json) can't be decrypted here. Such a key counts as missing, so the user pastes it again.
   const has = (p) => !!s.keys[p] && !!key(p);
 
-  async function list(p, k) {
-    const headers = p === "anthropic" ? { "x-api-key": k, "anthropic-version": "2023-06-01" } : { Authorization: "Bearer " + k };
+  // the key goes in a header, never in the address (Gemini would also take ?key=..., which can end up in logs)
+  const get = async (p, url, headers) => {
     let r;
-    try { r = await fetch(base(p) + "/v1/models" + (p === "anthropic" ? "?limit=1000" : ""), { headers, signal: AbortSignal.timeout(20000) }); }
-    catch (e) { throw new Error("Could not reach " + (p === "anthropic" ? "Anthropic" : "OpenAI") + ". Check the internet connection."); }
+    try { r = await fetch(url, { headers, signal: AbortSignal.timeout(20000), redirect: "error" }); }
+    catch (e) { throw new Error("Could not reach " + MAKER[p] + ". Check the internet connection."); }
     if (r.status === 401 || r.status === 403) throw new Error("This key was refused. Check that you copied the whole key.");
+    if (r.status === 400 && p === "gemini") {               // Google answers a wrong key with 400 API_KEY_INVALID
+      const t = await r.text().catch(() => "");
+      if (/API_KEY_INVALID|API key not valid|API key expired/i.test(t)) throw new Error("This key was refused. Check that you copied the whole key.");
+    }
     if (!r.ok) throw new Error(`The provider answered ${r.status}. Try again in a moment.`);
-    const d = await r.json();
+    return r.json();
+  };
+  async function list(p, k) {
+    if (p === "gemini") {
+      const out = [];
+      let page = "";
+      for (let i = 0; i < 10; i++) {                        // the list comes in pages
+        const d = await get(p, base(p) + "/v1beta/models?pageSize=1000" + (page ? "&pageToken=" + encodeURIComponent(page) : ""), { "x-goog-api-key": k });
+        for (const m of d.models || []) {
+          const id = String(m.name || "").replace(/^models\//, "");
+          if (/^gemini-/.test(id) && !GEMINI_NOT_CHAT.test(id) && (m.supportedGenerationMethods || []).includes("generateContent"))
+            out.push({ id, name: m.displayName || id, created: 0 });
+        }
+        page = d.nextPageToken || "";
+        if (!page) break;
+      }
+      return out.sort(byRank);
+    }
+    const headers = p === "anthropic" ? { "x-api-key": k, "anthropic-version": "2023-06-01" } : { Authorization: "Bearer " + k };
+    const d = await get(p, base(p) + "/v1/models" + (p === "anthropic" ? "?limit=1000" : ""), headers);
     const out = (d.data || []).map((m) => p === "anthropic"
       ? { id: m.id, name: m.display_name || m.id, created: Math.floor(Date.parse(m.created_at || 0) / 1000) || 0 }
       : { id: m.id, name: m.id, created: m.created || 0 })
@@ -69,6 +104,8 @@ module.exports = function makeAi(file) {
       if (!k || k.length > 400 || /\s/.test(k)) throw new Error("Paste the whole API key (one line, no spaces).");
       if (p === "anthropic" && !k.startsWith("sk-ant-")) throw new Error('Anthropic keys start with "sk-ant-".');
       if (p === "openai" && !k.startsWith("sk-")) throw new Error('OpenAI keys start with "sk-".');
+      if (p === "gemini" && /^sk-/.test(k)) throw new Error("That looks like an OpenAI or Anthropic key. Gemini keys come from Google AI Studio (they usually start with AIza).");
+      if (p === "gemini" && k.length < 30) throw new Error("Paste the whole API key: Gemini keys are about 39 characters long.");
       if (!safeStorage.isEncryptionAvailable()) throw new Error("Windows can't encrypt the key on this PC, so it isn't saved.");
       const models = await list(p, k);                                // also checks the key
       if (!models.length) throw new Error("This key works but has no models VinciEdit can use.");

@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Btn } from "./ui";
 
-// The API page (bottom left) and the first-start setup: which AI VinciEdit uses (OpenAI or Anthropic, the user's own
+// The API page (bottom left) and the first-start setup: which AI VinciEdit uses (OpenAI, Anthropic or Google Gemini, the user's own
 // key), which model, switching between them. The key goes to Electron main once and never comes back here
 // (electron/ai.cjs keeps it encrypted); this page only sees "a key ending in …abcd".
-export type Provider = "anthropic" | "openai";
+export type Provider = "anthropic" | "openai" | "gemini";
+const ORDER: Provider[] = ["anthropic", "openai", "gemini"];
 type Model = { id: string; name: string; created: number };
 type One = { hasKey: boolean; unreadable?: boolean; hint: string; model: string; resolved: string | null; newest: string | null; models: Model[]; checked: number | null };
 export type AiStatus = { provider: Provider | null; configured: boolean; fake: boolean; canEncrypt: boolean; providers: Record<Provider, One> };
@@ -12,6 +13,7 @@ export type AiStatus = { provider: Provider | null; configured: boolean; fake: b
 const INFO: Record<Provider, { name: string; maker: string; sub: string; prefix: string }> = {
   anthropic: { name: "Claude", maker: "Anthropic", sub: "Anthropic API key (starts with sk-ant-)", prefix: "sk-ant-" },
   openai: { name: "ChatGPT", maker: "OpenAI", sub: "OpenAI API key (starts with sk-)", prefix: "sk-" },
+  gemini: { name: "Gemini", maker: "Google", sub: "Gemini API key from Google AI Studio (starts with AIza)", prefix: "AIza" },
 };
 const day = (t: number) => (t ? new Date(t * 1000).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "");
 const ago = (t: number | null) => {
@@ -52,12 +54,12 @@ export default function ApiSettings({ status, onChange, setup }: { status: AiSta
     <div className={`body api ${setup ? "api-setup" : ""}`}>
       {setup ? <div className="api-welcome">
         <b>Welcome to VinciEdit</b>
-        <span>VinciEdit's AI (typed prompts, b-roll, pictures and music) runs on your own API key. Choose OpenAI or Anthropic and paste a key to start. You can switch or change the model any time under <b>API</b>, bottom left.</span>
+        <span>VinciEdit's AI (typed prompts, b-roll, pictures and music) runs on your own API key. Choose OpenAI, Anthropic or Google Gemini and paste a key to start. You can switch or change the model any time under <b>API</b>, bottom left.</span>
       </div> : status.fake && <div className="card muted">Test mode: a stand-in answers instead of a real AI.</div>}
 
       <div className="section-head"><b>AI provider</b></div>
       <div className="wf-styles api-providers">
-        {(["anthropic", "openai"] as Provider[]).map((p) => {
+        {ORDER.map((p) => {
           const o = status.providers[p], inUse = status.provider === p;
           return (
             <button key={p} className={`wf-opt api-prov api-${p} ${view === p ? "on" : ""}`} onClick={() => setView(p)}>

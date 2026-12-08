@@ -80,7 +80,7 @@ const NAV: [Tab, string, string][] = [
   ["api", "API", "M7.500 12.500a3.500 3.500 0 1 1 2.800-1.400L17 17.500M13.500 14l1.500-1.500M15.500 16l1.500-1.500"],
 ];
 
-const STARTS: Partial<Record<Tab, string>> = { api: "Which AI VinciEdit uses: your own OpenAI or Anthropic API key, and the model", workflow: "From raw footage to a finished video, step by step or with a preset", cut: "Only cut out the pauses, nothing else", presets: "Saved settings for a whole edit, or worked out from a finished video",
+const STARTS: Partial<Record<Tab, string>> = { api: "Which AI VinciEdit uses: your own OpenAI, Anthropic or Gemini API key, and the model", workflow: "From raw footage to a finished video, step by step or with a preset", cut: "Only cut out the pauses, nothing else", presets: "Saved settings for a whole edit, or worked out from a finished video",
   captions: "Design caption styles and put captions on your timeline", color: "Make color styles and color your clips", broll: "Motion graphics or pictures that fit what you say", music: "Songs that fit your video's mood, from your folder or the charts" };
 // The sidebar's groups (Home stands alone at the top).
 const GROUPS: [string, Tab[]][] = [["Make a video", ["workflow", "cut"]], ["Styles", ["presets", "captions", "color"]], ["Add to a video", ["broll", "music"]]];
@@ -225,7 +225,7 @@ export default function App() {
     if (!r.ok) { say({ who: "ai", text: "", stopped: r.error || "Something went wrong" }); return; }
     const d = r.result;
     if (d.setup) {
-      say({ who: "ai", text: "Add your OpenAI or Anthropic API key first, then send this again. I send the AI your prompts and the names " +
+      say({ who: "ai", text: "Add your OpenAI, Anthropic or Gemini API key first, then send this again. I send the AI your prompts and the names " +
         "and timings of your timeline, clips and styles, never your footage or sound.", buttons: [{ label: "Open API", api: prompt }] });
       return;
     }
@@ -275,7 +275,7 @@ export default function App() {
       <button onClick={() => zoom(scale + 0.1)} disabled={scale >= 2.5}>+</button>
     </span>);
 
-  // First start: VinciEdit needs the user's own OpenAI or Anthropic key before anything else.
+  // First start: VinciEdit needs the user's own OpenAI, Anthropic or Gemini key before anything else.
   if (aiStatus && !aiStatus.configured && !aiStatus.fake)
     return (
       <div className="shell win setup-shell">

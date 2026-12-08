@@ -80,7 +80,7 @@ def check():
         secrets.append(open(tok, encoding="utf-8").read().strip())
     home = os.path.expanduser("~")
     words = [w for w in (os.environ.get("VINCI_PRIVATE_WORDS", "") .split(";")) if w]
-    pat = re.compile(r"sk-(ant-)?[A-Za-z0-9_-]{20,}")
+    pat = re.compile(r"sk-(ant-)?[A-Za-z0-9_-]{20,}|AIza[A-Za-z0-9_-]{30,}")
     for d, _, files in os.walk(STAGE):
         if os.path.join("app", "resources", "app") not in d and os.sep + "app" in d and "resources" not in d:
             continue                                            # Electron's own binaries

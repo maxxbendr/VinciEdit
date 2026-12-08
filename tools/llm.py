@@ -1,4 +1,4 @@
-"""VinciEdit's AI: the user's own OpenAI or Anthropic API key (chosen in the app's API page).
+"""VinciEdit's AI: the user's own OpenAI, Anthropic or Google Gemini API key (chosen in the app's API page).
 
 Electron main keeps the key encrypted and hands it ONLY to the tools that need it (brain/broll/pictures/music), as ONE
 JSON line on that run's stdin ({"provider", "model", "key"}; main sets VINCI_AI_STDIN=1). So the key is never in any
@@ -8,14 +8,17 @@ VINCI_AI_MODEL / VINCI_AI_KEY still work, and are removed from os.environ the mo
 The key is never printed, logged or written anywhere; every error message goes through _redact().
 ask(system, content, schema) -> the answer as a dict that follows `schema` (a JSON schema object).
 content: a string, or Anthropic-style blocks [{"type": "text", "text": ...}, {"type": "image", "source": {"type": "base64", ...}}]
-(turned into OpenAI's format when needed). No tools, no web access: the model only answers.
+(turned into OpenAI's or Gemini's format when needed). No tools, no web access: the model only answers.
 Tests: EDITAI_FAKE_CLAUDE (a stand-in program, the old Claude-CLI style) or EDITAI_AI_BASE (a fake server on 127.0.0.1).
 """
-import json, os, re, subprocess, sys, urllib.error, urllib.request
+import json, os, re, subprocess, sys, urllib.error, urllib.parse, urllib.request
 
 ANTHROPIC = "https://api.anthropic.com"
 OPENAI = "https://api.openai.com"
-SETUP = "SETUP: add your OpenAI or Anthropic API key first (API, bottom left)."
+GEMINI = "https://generativelanguage.googleapis.com"
+PROVIDERS = ("anthropic", "openai", "gemini")
+SETUP = "SETUP: add your OpenAI, Anthropic or Gemini API key first (API, bottom left)."
+REFUSED = "SETUP: the API key was refused. Check it in API (bottom left)."
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SPIKE = os.path.normcase(os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "spike")))
 _CFG = {}                                         # provider/model/key of THIS run, kept only in memory
@@ -43,7 +46,8 @@ def _redact(text):
     k = _CFG.get("key")
     if k:
         text = text.replace(k, "[key]")
-    return re.sub(r"(sk-[A-Za-z0-9_\-]{3})[A-Za-z0-9_\-]{6,}", lambda m: m.group(1) + "…", text)
+    text = re.sub(r"(sk-[A-Za-z0-9_\-]{3})[A-Za-z0-9_\-]{6,}", lambda m: m.group(1) + "…", text)
+    return re.sub(r"AIza[A-Za-z0-9_\-]{10,}", "AIza…", text)                 # Google (Gemini) keys
 
 
 def _base(provider):
@@ -52,25 +56,25 @@ def _base(provider):
         if not re.fullmatch(r"http://127\.0\.0\.1:\d+", test):
             raise SystemExit("EDITAI_AI_BASE must be http://127.0.0.1:<port>")
         return test
-    return ANTHROPIC if provider == "anthropic" else OPENAI
+    return {"anthropic": ANTHROPIC, "gemini": GEMINI}.get(provider, OPENAI)
 
 
 def settings():
     _load()
     p, m, k = (_CFG.get(n, "") for n in ("provider", "model", "key"))
-    if p not in ("anthropic", "openai") or not m or not k:
+    if p not in PROVIDERS or not m or not k:
         raise SystemExit(SETUP)
     return p, m, k
 
 
 def ready():
     _load()
-    return bool(_fake_script()) or _CFG.get("provider") in ("anthropic", "openai") and bool(_CFG.get("key")) and bool(_CFG.get("model"))
+    return bool(_fake_script()) or _CFG.get("provider") in PROVIDERS and bool(_CFG.get("key")) and bool(_CFG.get("model"))
 
 
 def name():
     _load()
-    return {"anthropic": "Claude", "openai": "ChatGPT"}.get(_CFG.get("provider", ""), "The AI")
+    return {"anthropic": "Claude", "openai": "ChatGPT", "gemini": "Gemini"}.get(_CFG.get("provider", ""), "The AI")
 
 
 def _fake_script():
@@ -124,6 +128,8 @@ def ask(system, content, schema, timeout=400, max_tokens=16000, text_key=None):
             raise SystemExit("Claude's answer was cut off. Nothing was changed; try again." if out.get("stop_reason") == "max_tokens"
                              else "Claude's answer could not be read. Nothing was changed; try again.")
         return got
+    if provider == "gemini":
+        return _gemini(system, blocks, schema, model, key, timeout, text_key)
     parts = []
     for b in blocks:
         if b.get("type") == "image":
@@ -149,7 +155,53 @@ def ask(system, content, schema, timeout=400, max_tokens=16000, text_key=None):
                          else "ChatGPT's answer could not be read. Nothing was changed; try again.")
 
 
-def _post(url, body, headers, timeout):
+class _Rejected(Exception):
+    """Gemini said 400 about the request itself (not the key): retried once without the answer format."""
+
+
+SCHEMA_RULE = "\n\nAnswer with ONE JSON object only (no other text) that follows this JSON schema:\n"
+GEMINI_BLOCKED = {"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION", "IMAGE_SAFETY"}
+
+
+def _gemini(system, blocks, schema, model, key, timeout, text_key):
+    """Google's Gemini API (generateContent). The key goes in the x-goog-api-key header, never in the address.
+    The answer format is asked for with responseJsonSchema; if Google refuses that (older models, a schema feature it
+    doesn't take) it is asked once more with the schema written into the instructions instead."""
+    parts = []
+    for b in blocks:
+        if b.get("type") == "image":
+            s = b["source"]
+            parts.append({"inlineData": {"mimeType": s["media_type"], "data": s["data"]}})
+        else:
+            parts.append({"text": b.get("text", "")})
+    url = _base("gemini") + "/v1beta/models/" + urllib.parse.quote(model, safe="-._") + ":generateContent"
+    head = {"x-goog-api-key": key}
+
+    def body(strict):
+        # no maxOutputTokens: each model's own maximum (thinking tokens count against it on Gemini)
+        return {"systemInstruction": {"parts": [{"text": system if strict else system + SCHEMA_RULE + json.dumps(schema)}]},
+                "contents": [{"role": "user", "parts": parts}],
+                "generationConfig": {"responseMimeType": "application/json", **({"responseJsonSchema": schema} if strict else {})}}
+    try:
+        out = _post(url, body(True), head, timeout, retry_400=True)
+    except _Rejected:
+        out = _post(url, body(False), head, timeout)
+    fb = (out.get("promptFeedback") or {}).get("blockReason") if isinstance(out, dict) else None
+    if fb:
+        raise SystemExit(f"Gemini declined to answer that ({fb}). Nothing was changed.")
+    cand = ((out.get("candidates") or [None])[0] or {}) if isinstance(out, dict) else {}
+    why = cand.get("finishReason") or ""
+    text = "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts") or [] if not p.get("thought"))
+    if why in GEMINI_BLOCKED and not text:
+        raise SystemExit(f"Gemini declined to answer that ({why}). Nothing was changed.")
+    got = _from_text(text, text_key)
+    if got is None:
+        raise SystemExit("Gemini's answer was cut off. Nothing was changed; try again." if why == "MAX_TOKENS"
+                         else "Gemini's answer could not be read. Nothing was changed; try again.")
+    return got
+
+
+def _post(url, body, headers, timeout, retry_400=False):
     req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json", **headers}, method="POST")
     try:
         import safenet                                      # a redirect would carry the key to another address: refused
@@ -157,13 +209,16 @@ def _post(url, body, headers, timeout):
             return json.loads(r.read(64 * 1024 * 1024).decode("utf-8"))
     except urllib.error.HTTPError as e:
         try:
-            detail = json.loads(e.read().decode("utf-8", "replace")).get("error", {})
-            detail = detail.get("message", "") if isinstance(detail, dict) else str(detail)
-        except ValueError:
-            detail = ""
-        detail = _redact(detail)
+            err = json.loads(e.read().decode("utf-8", "replace")).get("error", {})
+        except (ValueError, AttributeError):
+            err = {}
+        detail = _redact(err.get("message", "") if isinstance(err, dict) else str(err))
         if e.code in (401, 403):
-            raise SystemExit("SETUP: the API key was refused. Check it in API (bottom left).")
+            raise SystemExit(REFUSED)
+        if e.code == 400 and re.search(r"API_KEY_INVALID|API key not valid|API key expired", json.dumps(err)):
+            raise SystemExit(REFUSED)                         # Google answers a wrong key with 400
+        if e.code == 400 and retry_400:
+            raise _Rejected(detail)
         if e.code == 404:
             raise SystemExit(f"SETUP: this model isn't available for your key. Choose another one in API (bottom left). {detail[:200]}")
         if e.code == 429:
